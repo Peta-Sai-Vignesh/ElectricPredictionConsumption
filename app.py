@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 import io
+import os
 from datetime import datetime, timedelta
 from pathlib import Path
 
@@ -14,6 +15,7 @@ import streamlit as st
 from src.data_preprocessing import RAW_FILENAME, load_hourly_consumption
 from src.feature_engineering import create_latest_prediction_row, create_supervised_data
 from src.household_data import (
+    is_public_cloud_request,
     load_saved_household_readings,
     merge_household_readings,
     normalize_household_readings,
@@ -31,6 +33,9 @@ HOUSEHOLD_COMPARISON_PATH = OUTPUT_DIR / "household_model_comparison.csv"
 MIN_HOUSEHOLD_HOURS = 500
 
 st.set_page_config(page_title="Electricity Consumption | Forecasting", page_icon="⚡", layout="wide")
+IS_PUBLIC_CLOUD = is_public_cloud_request(
+    st.context.url, os.environ.get("IS_STREAMLIT_CLOUD")
+)
 st.markdown(
     """
     <style>
@@ -70,7 +75,8 @@ def load_artifacts() -> tuple[object, dict]:
 def store_household_readings(incoming: pd.Series) -> tuple[pd.Series, dict[str, int]]:
     existing = st.session_state["household_hourly"]
     combined, summary = merge_household_readings(existing, incoming)
-    save_household_readings(combined, HOUSEHOLD_DATA_PATH)
+    if not IS_PUBLIC_CLOUD:
+        save_household_readings(combined, HOUSEHOLD_DATA_PATH)
     st.session_state["household_hourly"] = combined
     return combined, summary
 
@@ -101,7 +107,9 @@ page = st.sidebar.radio(
     key="workspace_nav",
 )
 st.sidebar.caption(
-    "Your household readings are stored locally"
+    "Household readings stay in this browser session"
+    if page == "My Household" and IS_PUBLIC_CLOUD
+    else "Your household readings are stored locally"
     if page == "My Household"
     else "UCI Individual Household Electric Power Consumption"
 )
@@ -203,15 +211,27 @@ elif page == "Model Comparison":
 
 elif page == "My Household":
     st.subheader("Your household readings")
-    st.caption(
-        "Add hourly energy readings in kWh. Your readings and personalized models are stored locally and are not used to replace the UCI demo model."
-    )
+    if IS_PUBLIC_CLOUD:
+        st.caption(
+            "Add hourly energy readings in kWh. On this public app, your readings stay only in this browser session and are not written to shared server files. Download them before closing the session."
+        )
+    else:
+        st.caption(
+            "Add hourly energy readings in kWh. Your readings and personalized models are stored locally and are not used to replace the UCI demo model."
+        )
     if "household_hourly" not in st.session_state:
-        try:
-            st.session_state["household_hourly"] = load_saved_household_readings(HOUSEHOLD_DATA_PATH)
-        except Exception as error:
-            st.error(f"Could not load the saved household file: {error}")
-            st.stop()
+        if IS_PUBLIC_CLOUD:
+            st.session_state["household_hourly"] = pd.Series(
+                dtype=float, name="consumption_kwh"
+            )
+        else:
+            try:
+                st.session_state["household_hourly"] = load_saved_household_readings(
+                    HOUSEHOLD_DATA_PATH
+                )
+            except Exception as error:
+                st.error(f"Could not load the saved household file: {error}")
+                st.stop()
 
     input_method = st.segmented_control(
         "Add household history",
@@ -244,7 +264,10 @@ elif page == "My Household":
                 )
                 if st.button("Add uploaded readings", key="merge_household_upload", type="primary"):
                     household_series, _ = store_household_readings(incoming)
-                    st.success(f"Saved {household_series.count():,} valid hourly readings locally.")
+                    destination = "this browser session" if IS_PUBLIC_CLOUD else "locally"
+                    st.success(
+                        f"Added {household_series.count():,} valid hourly readings {destination}."
+                    )
             except Exception as error:
                 st.error(f"Could not read this household CSV: {error}")
 
@@ -266,8 +289,9 @@ elif page == "My Household":
                     pd.read_csv(io.StringIO(pasted_csv))
                 )
                 household_series, _ = store_household_readings(incoming)
+                destination = "this browser session" if IS_PUBLIC_CLOUD else "locally"
                 st.success(
-                    f"Added readings. {household_series.count():,} valid hourly readings are saved; "
+                    f"Added readings. {household_series.count():,} valid hourly readings are available in {destination}; "
                     f"{import_summary['invalid_rows_removed']:,} invalid input rows were skipped."
                 )
             except Exception as error:
@@ -310,7 +334,10 @@ elif page == "My Household":
                     )
                 )
                 household_series, _ = store_household_readings(incoming)
-                st.success(f"Reading saved. Total valid hours: {household_series.count():,}.")
+                destination = "this browser session" if IS_PUBLIC_CLOUD else "locally"
+                st.success(
+                    f"Reading added {destination}. Total valid hours: {household_series.count():,}."
+                )
             except Exception as error:
                 st.error(f"Could not save this reading: {error}")
 
@@ -350,17 +377,23 @@ elif page == "My Household":
                 household_series
             )
             with st.spinner("Training and validating household models in chronological order..."):
-                _, validation_metrics, details = train_and_compare(
+                fitted_models, validation_metrics, details = train_and_compare(
                     household_features,
                     household_target,
                     household_target_times,
                     HOUSEHOLD_MODEL_DIR,
+                    persist_artifacts=not IS_PUBLIC_CLOUD,
                 )
             household_metadata = details["metadata"]
             household_metadata["trained_through_timestamp"] = str(household_series.last_valid_index())
-            joblib.dump(household_metadata, HOUSEHOLD_MODEL_DIR / "model_metadata.joblib")
-            OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
-            validation_metrics.to_csv(HOUSEHOLD_COMPARISON_PATH, index=False)
+            if IS_PUBLIC_CLOUD:
+                st.session_state["household_model"] = fitted_models["best"]
+                st.session_state["household_model_metadata"] = household_metadata
+                st.session_state["household_model_comparison"] = validation_metrics
+            else:
+                joblib.dump(household_metadata, HOUSEHOLD_MODEL_DIR / "model_metadata.joblib")
+                OUTPUT_DIR.mkdir(parents=True, exist_ok=True)
+                validation_metrics.to_csv(HOUSEHOLD_COMPARISON_PATH, index=False)
             st.success(
                 f"Personalized models trained. Best validation model: "
                 f"{household_metadata['best_model_name']}."
@@ -368,19 +401,34 @@ elif page == "My Household":
         except Exception as error:
             st.error(f"Household model training failed: {error}")
 
-    household_model_path = HOUSEHOLD_MODEL_DIR / "best_model.joblib"
-    household_metadata_path = HOUSEHOLD_MODEL_DIR / "model_metadata.joblib"
-    if household_model_path.exists() and household_metadata_path.exists():
-        household_model = joblib.load(household_model_path)
-        household_metadata = joblib.load(household_metadata_path)
+    if IS_PUBLIC_CLOUD:
+        household_model = st.session_state.get("household_model")
+        household_metadata = st.session_state.get("household_model_metadata")
+        household_comparison = st.session_state.get("household_model_comparison")
+    else:
+        household_model_path = HOUSEHOLD_MODEL_DIR / "best_model.joblib"
+        household_metadata_path = HOUSEHOLD_MODEL_DIR / "model_metadata.joblib"
+        household_model = (
+            joblib.load(household_model_path) if household_model_path.exists() else None
+        )
+        household_metadata = (
+            joblib.load(household_metadata_path) if household_metadata_path.exists() else None
+        )
+        household_comparison = (
+            pd.read_csv(HOUSEHOLD_COMPARISON_PATH)
+            if HOUSEHOLD_COMPARISON_PATH.exists()
+            else None
+        )
+
+    if household_model is not None and household_metadata is not None:
         trained_through = household_metadata.get("trained_through_timestamp")
         current_latest = str(household_series.last_valid_index())
         if trained_through != current_latest:
             st.warning("Your readings changed after the last training run. Retrain for the freshest household forecast.")
-        if HOUSEHOLD_COMPARISON_PATH.exists():
+        if household_comparison is not None:
             st.subheader("Household model comparison")
             st.dataframe(
-                pd.read_csv(HOUSEHOLD_COMPARISON_PATH).set_index("model"),
+                household_comparison.set_index("model"),
                 width="stretch",
                 alt="Validation metrics for models trained on your household readings",
             )
@@ -398,7 +446,8 @@ elif page == "My Household":
             prediction_columns[1].metric("Forecast hour", prediction_timestamp.strftime("%Y-%m-%d %H:%M"))
             prediction_columns[2].metric("Model", household_metadata["best_model_name"])
         except Exception as error:
-            st.info(f"Personalized model is saved, but a forecast is unavailable: {error}")
+            available = "available" if IS_PUBLIC_CLOUD else "saved"
+            st.info(f"Personalized model is {available}, but a forecast is unavailable: {error}")
 
 else:
     st.subheader("Next-hour forecast")

@@ -107,7 +107,7 @@ timestamp,consumption_kwh
 
 Timestamps must be on the hour (for example `2026-01-15 14:00`). Short gaps of up to three hours are interpolated; longer gaps remain missing so they cannot silently shift lag features. Corrections at an existing timestamp replace that reading. The form requires at least 500 valid hourly readings before training; several months are recommended for a more representative personal model.
 
-Choose **Train or retrain my household models** to compare the same three algorithms on your data with chronological splits. The personalized model is saved separately under `models/household/`; your readings are saved locally under `data/household_hourly.csv`. Both locations are excluded by `.gitignore`, and this personal model does not replace the UCI demo model. After training, the page displays the next-hour forecast from your latest complete 168-hour history.
+Choose **Train or retrain my household models** to compare the same three algorithms on your data with chronological splits. On a local run, the personalized model is saved under `models/household/` and readings under `data/household_hourly.csv`; both are excluded by `.gitignore`. On Community Cloud, both stay in the current browser session only and are never written to shared server files or exposed to other visitors. Download your readings before closing the session. This personal model does not replace the UCI demo model. After training, the page displays the next-hour forecast from your latest complete 168-hour history.
 
 ## Screenshots
 

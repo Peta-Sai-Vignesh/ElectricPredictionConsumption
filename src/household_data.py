@@ -3,11 +3,20 @@
 from __future__ import annotations
 
 from pathlib import Path
+from urllib.parse import urlparse
 
 import numpy as np
 import pandas as pd
 
 HOUSEHOLD_COLUMNS = ["timestamp", "consumption_kwh"]
+
+
+def is_public_cloud_request(url: str | None, cloud_environment: str | None = None) -> bool:
+    """Detect Community Cloud so personal household data stays session-scoped there."""
+    if (cloud_environment or "").strip().lower() in {"1", "true", "yes"}:
+        return True
+    hostname = urlparse(url or "").hostname or ""
+    return hostname.lower().endswith(".streamlit.app")
 
 
 def normalize_household_readings(

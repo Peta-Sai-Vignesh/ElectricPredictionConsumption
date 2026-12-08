@@ -85,9 +85,11 @@ def train_and_compare(
     target: pd.Series,
     target_times: pd.DatetimeIndex,
     model_dir: Path,
+    persist_artifacts: bool = True,
 ) -> tuple[dict[str, object], pd.DataFrame, dict[str, object]]:
     split = chronological_split(features, target, target_times)
-    model_dir.mkdir(parents=True, exist_ok=True)
+    if persist_artifacts:
+        model_dir.mkdir(parents=True, exist_ok=True)
     fitted_models: dict[str, object] = {}
     prediction_series: dict[str, pd.Series] = {}
     rows: list[dict[str, float | str]] = []
@@ -104,7 +106,8 @@ def train_and_compare(
         prediction_series[name] = predictions
         rows.append({"model": MODEL_NAMES[name], **calculate_metrics(split["y_validation"], predictions)})
         tuning[name] = parameters
-        joblib.dump(model, model_dir / f"{name}.joblib")
+        if persist_artifacts:
+            joblib.dump(model, model_dir / f"{name}.joblib")
 
     validation_metrics = pd.DataFrame(rows).sort_values("MAE").reset_index(drop=True)
     best_display_name = str(validation_metrics.iloc[0]["model"])
@@ -115,7 +118,6 @@ def train_and_compare(
     )
     final_test_metrics = calculate_metrics(split["y_test"], test_predictions)
 
-    joblib.dump(best_model, model_dir / "best_model.joblib")
     metadata = {
         "best_model_key": best_name,
         "best_model_name": MODEL_NAMES[best_name],
@@ -130,7 +132,9 @@ def train_and_compare(
         "feature_columns": list(features.columns),
         "target": "next-hour electricity consumption (kWh)",
     }
-    joblib.dump(metadata, model_dir / "model_metadata.joblib")
+    if persist_artifacts:
+        joblib.dump(best_model, model_dir / "best_model.joblib")
+        joblib.dump(metadata, model_dir / "model_metadata.joblib")
     return (
         {**fitted_models, "best": best_model},
         validation_metrics,

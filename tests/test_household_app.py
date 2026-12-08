@@ -36,6 +36,42 @@ class HouseholdPageTests(unittest.TestCase):
         self.assertFalse(app.exception)
         self.assertEqual(app.text_area[0].label, "Household readings CSV")
 
+    def test_cloud_household_readings_stay_in_the_current_session(self) -> None:
+        household_file = APP_PATH.parent / "data" / "household_hourly.csv"
+        before = (
+            (household_file.stat().st_size, household_file.stat().st_mtime_ns)
+            if household_file.exists()
+            else None
+        )
+        app = AppTest.from_file(str(APP_PATH))
+        app.context = {"url": "https://cloud-isolation-test.streamlit.app/"}
+        app.session_state["workspace_nav"] = "My Household"
+        app.run(timeout=30)
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["household_hourly"].count(), 0)
+
+        app.file_uploader(key="household_csv_upload").upload(
+            "readings.csv",
+            b"timestamp,consumption_kwh\n2026-01-01 00:00,0.5\n2026-01-01 01:00,0.7\n",
+        ).run(timeout=30)
+        app.button(key="merge_household_upload").click().run(timeout=30)
+        self.assertFalse(app.exception)
+        self.assertEqual(app.session_state["household_hourly"].count(), 2)
+
+        second_session = AppTest.from_file(str(APP_PATH))
+        second_session.context = {"url": "https://cloud-isolation-test.streamlit.app/"}
+        second_session.session_state["workspace_nav"] = "My Household"
+        second_session.run(timeout=30)
+        self.assertFalse(second_session.exception)
+        self.assertEqual(second_session.session_state["household_hourly"].count(), 0)
+
+        after = (
+            (household_file.stat().st_size, household_file.stat().st_mtime_ns)
+            if household_file.exists()
+            else None
+        )
+        self.assertEqual(before, after)
+
 
 if __name__ == "__main__":
     unittest.main()

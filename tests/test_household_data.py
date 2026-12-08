@@ -4,10 +4,19 @@ import unittest
 
 import pandas as pd
 
-from src.household_data import merge_household_readings, normalize_household_readings
+from src.household_data import (
+    is_public_cloud_request,
+    merge_household_readings,
+    normalize_household_readings,
+)
 
 
 class HouseholdDataTests(unittest.TestCase):
+    def test_public_cloud_detection_uses_host_and_environment(self) -> None:
+        self.assertTrue(is_public_cloud_request("https://example.streamlit.app/"))
+        self.assertTrue(is_public_cloud_request("http://localhost:8501/", "true"))
+        self.assertFalse(is_public_cloud_request("http://localhost:8501/", "false"))
+
     def test_normalize_sorts_and_interpolates_short_gap(self) -> None:
         records = pd.DataFrame(
             {
