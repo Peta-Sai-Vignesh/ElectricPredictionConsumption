@@ -1,0 +1,77 @@
+{
+  "preprocessing": {
+    "raw_rows": 2075259,
+    "valid_minute_rows": 2049280,
+    "duplicate_timestamps_removed": 0,
+    "invalid_timestamps_removed": 0,
+    "invalid_power_values_removed": 0,
+    "missing_power_values_removed": 25979,
+    "hourly_rows": 34190,
+    "hourly_missing_bins_before_interpolation": 421,
+    "hourly_missing_bins_after_interpolation": 399,
+    "hourly_bins_interpolated": 22
+  },
+  "dataset_start": "2006-12-16 17:00:00",
+  "dataset_end": "2010-11-26 21:00:00",
+  "hourly_mean_kwh": 1.0915918249514502,
+  "hourly_max_kwh": 6.560533333333334,
+  "validation_metrics": [
+    {
+      "model": "XGBoost",
+      "MAE": 0.37292102467613203,
+      "MSE": 0.2886911236530827,
+      "RMSE": 0.5372998452010597,
+      "R2": 0.6364460194483059
+    },
+    {
+      "model": "Random Forest",
+      "MAE": 0.3750279675895839,
+      "MSE": 0.2953839531325456,
+      "RMSE": 0.5434923671336568,
+      "R2": 0.6280176176061474
+    },
+    {
+      "model": "Linear Regression",
+      "MAE": 0.42711317156700046,
+      "MSE": 0.354500016026494,
+      "RMSE": 0.5953990393227839,
+      "R2": 0.5535716848470031
+    }
+  ],
+  "best_model": "XGBoost",
+  "final_test_metrics": {
+    "MAE": 0.32728395719650016,
+    "MSE": 0.22025649589370472,
+    "RMSE": 0.46931492187411294,
+    "R2": 0.5620820505001244
+  },
+  "split_sizes": {
+    "train": 23815,
+    "validation": 5103,
+    "test": 5104
+  },
+  "tuning_parameters": {
+    "linear_regression": {
+      "selection": "no tunable hyperparameters"
+    },
+    "random_forest": {
+      "max_features": 0.7,
+      "min_samples_leaf": 3,
+      "n_estimators": 150
+    },
+    "xgboost": {
+      "learning_rate": 0.05,
+      "max_depth": 5,
+      "n_estimators": 150
+    }
+  },
+  "eda_observations": [
+    "The daily-mean timeline spans 2006-12-16 to 2010-11-26; visible long-term movement should be interpreted alongside the dataset's single-household scope.",
+    "The highest mean hour is 20:00 (1.899 kWh); the lowest is 04:00 (0.444 kWh).",
+    "The highest mean day of week is Saturday (1.247 kWh); the lowest is Thursday (0.982 kWh).",
+    "By calendar month, the highest mean is month 12 (1.490 kWh) and the lowest is month 8 (0.574 kWh); this combines seasons across years.",
+    "The hourly distribution has mean 1.092 kWh, median 0.803 kWh, and 95th percentile 2.865 kWh; the histogram shows the observed skew and spread.",
+    "The correlation heatmap reports Pearson correlation for consumption and calendar indicators; these associations are descriptive and do not imply causal effects.",
+    "The high/low-period graph ranks hour-of-day means; the top hour is 20:00 and the bottom hour is 04:00."
+  ]
+}

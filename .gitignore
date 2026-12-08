@@ -1,0 +1,21 @@
+.venv/
+__pycache__/
+*.py[cod]
+.streamlit/secrets.toml
+dataset/household_power_consumption.txt
+dataset/*.zip
+models/*.joblib
+models/household/
+data/
+outputs/*.csv
+outputs/*.json
+outputs/graphs/*.png
+!outputs/graphs/eda_observations.md
+
+# Public UCI demo assets required by the deployed dashboard
+!models/best_model.joblib
+!models/model_metadata.joblib
+!outputs/hourly_consumption.csv
+!outputs/model_comparison.csv
+!outputs/training_report.json
+!outputs/graphs/*.png
